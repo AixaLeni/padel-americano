@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Padel Americano</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1257a8">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Americano">
 <meta name="claude:search" content="Turnier-App für das Padel-Format Americano. Spieler, Plätze, Runden und Punkte festlegen, Paarungen auslosen, Ergebnisse eintragen und die Tabelle ansehen. Ergebnisse lassen sich speichern und als Text oder Bild teilen.">
 <style>
 :root{--bg:#eef2f6;--card:#fff;--ink:#10233a;--mute:#5b6b7f;--line:#d9e1ea;--court:#1257a8;--onc:#fff;--ball:#d7f23a;--bad:#b3261e;color-scheme:light dark}
@@ -37,7 +42,7 @@ textarea{width:100%;min-height:180px;font:13px/1.4 ui-monospace,monospace;backgr
 </style>
 </head>
 <body>
-<header><h1><i></i>Padel Americano</h1></header>
+<header><h1><i></i>Padel Americano</h1><button id="inst" class="wide" hidden>App installieren</button></header>
 <main id="app"></main>
 <dialog id="dlg"></dialog>
 <script>
@@ -232,6 +237,18 @@ document.addEventListener("click",async e=>{
 render();
 if(!window.claude){downloads={save:async({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}};render()}
 window.claude?.use?.("downloads").then(d=>{downloads=d;if(d)render()}).catch(()=>{});
+
+/* ---------- Installation ---------- */
+let prompt_=null;
+const inst=$("#inst"),installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+inst.hidden=!!installed;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();prompt_=e;inst.hidden=false});
+addEventListener("appinstalled",()=>{prompt_=null;inst.hidden=true});
+inst.addEventListener("click",async()=>{
+  if(prompt_){const p=prompt_;prompt_=null;p.prompt();return}
+  open(`<h2>Auf dem Handy installieren</h2><p><b>iPhone (Safari):</b> Teilen-Symbol antippen, dann „Zum Home-Bildschirm“.</p><p><b>Android (Chrome):</b> Menü ⋮ antippen, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p><button class="wide" data-act="close">Schließen</button>`);
+});
 </script>
 </body>
 </html>
