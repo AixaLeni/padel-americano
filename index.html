@@ -42,7 +42,7 @@ textarea{width:100%;min-height:180px;font:13px/1.4 ui-monospace,monospace;backgr
 </style>
 </head>
 <body>
-<header><h1><i></i>Padel Americano</h1><button id="inst" class="wide" hidden>App installieren</button></header>
+<header><h1><i></i>Padel Americano</h1></header>
 <main id="app"></main>
 <dialog id="dlg"></dialog>
 <script>
@@ -50,7 +50,7 @@ const KEY="padel-americano-v1",$=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
 const fresh=()=>({name:"",n:8,courts:2,rounds:7,points:24,players:[]});
 let S={list:[],cur:null,view:"setup",draft:fresh(),round:0,rank:null};
-let storeOk=true,downloads=null;
+let storeOk=true,downloads=null,prompt_=null,justInstalled=false;
 function load(d){if(d&&Array.isArray(d.list))S=Object.assign(S,d)}
 try{load(JSON.parse(localStorage.getItem(KEY)))}catch(e){storeOk=false}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storeOk=false}}
@@ -137,7 +137,8 @@ function vSetup(){
   <p class="hint">Damit jeder mit jedem spielt, braucht ihr <b>${min} Runden</b>. ${d.rounds<min?'<span class="err">Mit '+d.rounds+' Runden klappt das nicht ganz.</span>':""}</p>
   ${d.rounds!==min?`<button data-act="min" class="wide">Auf ${min} Runden setzen</button>`:""}</div>
   <div class="card"><h2>Spieler</h2><div class="names">${Array.from({length:d.n},(_,i)=>`<input id="p-${i}" data-p="${i}" maxlength="20" placeholder="Spieler ${i+1}" aria-label="Name Spieler ${i+1}" value="${esc(d.players[i]||"")}">`).join("")}</div>
-  <p class="hint err" id="msg"></p><button class="pri wide" data-act="draw">Runden auslosen</button></div>`;
+  <p class="hint err" id="msg"></p><button class="pri wide" data-act="draw">Runden auslosen</button></div>
+  ${installed()?"":'<button class="wide" data-act="install" style="margin:0 0 12px">App installieren</button>'}`;
 }
 function vRounds(t){
   const i=Math.min(S.round,t.schedule.length-1),r=t.schedule[i],[c,all]=coverage(t),[d,a]=done(t),nm=p=>p.map(x=>esc(t.players[x])).join("<br>");
@@ -214,6 +215,7 @@ document.addEventListener("click",async e=>{
   else if(a==="step")setNum(v.k,S.draft[v.k]+ +v.d*(v.k==="points"?(S.draft.points%2?1:2):1));
   else if(a==="min")setNum("rounds",minRounds(S.draft.n,S.draft.courts));
   else if(a==="draw")create();
+  else if(a==="install")install();
   else if(a==="new"){S.draft.name="";S.view="setup";save();render();scrollTo(0,0)}
   else if(a==="round"){S.round=Math.max(0,Math.min(t.schedule.length-1,S.round+ +v.d));save();render()}
   else if(a==="pick-round")open(`<h2>Runde wählen</h2><div class="nums">${t.schedule.map((r,i)=>`<button data-act="goto" data-i="${i}" class="${r.courts.every(m=>m.s!==null)?"pri":""}">${i+1}</button>`).join("")}</div><button class="wide" data-act="close">Schließen</button>`);
@@ -239,16 +241,14 @@ if(!window.claude){downloads={save:async({filename,data})=>{const a=document.cre
 window.claude?.use?.("downloads").then(d=>{downloads=d;if(d)render()}).catch(()=>{});
 
 /* ---------- Installation ---------- */
-let prompt_=null;
-const inst=$("#inst"),installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+function installed(){return justInstalled||matchMedia("(display-mode: standalone)").matches||!!navigator.standalone}
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
-inst.hidden=!!installed;
-addEventListener("beforeinstallprompt",e=>{e.preventDefault();prompt_=e;inst.hidden=false});
-addEventListener("appinstalled",()=>{prompt_=null;inst.hidden=true});
-inst.addEventListener("click",async()=>{
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();prompt_=e});
+addEventListener("appinstalled",()=>{prompt_=null;justInstalled=true;render()});
+function install(){
   if(prompt_){const p=prompt_;prompt_=null;p.prompt();return}
   open(`<h2>Auf dem Handy installieren</h2><p><b>iPhone (Safari):</b> Teilen-Symbol antippen, dann „Zum Home-Bildschirm“.</p><p><b>Android (Chrome):</b> Menü ⋮ antippen, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.</p><button class="wide" data-act="close">Schließen</button>`);
-});
+}
 </script>
 </body>
 </html>
