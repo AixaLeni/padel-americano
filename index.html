@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Padel Americano</title>
+<meta name="claude:search" content="Turnier-App für das Padel-Format Americano. Spieler, Plätze, Runden und Punkte festlegen, Paarungen auslosen, Ergebnisse eintragen und die Tabelle ansehen. Ergebnisse lassen sich speichern und als Text oder Bild teilen.">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#10233a;--mute:#5b6b7f;--line:#d9e1ea;--court:#1257a8;--onc:#fff;--ball:#d7f23a;--bad:#b3261e;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1420;--card:#132033;--ink:#e8eef6;--mute:#93a4ba;--line:#26384f;--court:#2f7fd6;--bad:#ff8a80}}
+:root[data-theme=dark]{--bg:#0b1420;--card:#132033;--ink:#e8eef6;--mute:#93a4ba;--line:#26384f;--court:#2f7fd6;--bad:#ff8a80}
+:root[data-theme=light]{--bg:#eef2f6;--card:#fff;--ink:#10233a;--mute:#5b6b7f;--line:#d9e1ea;--court:#1257a8;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main,header{max-width:640px;margin:0 auto;padding:12px}
+h1{font-size:1.35rem;margin:6px 0}h1 i{display:inline-block;width:16px;height:16px;border-radius:50%;background:var(--ball);margin-right:8px;border:1px solid #8a9c12}
+h2{font-size:1.05rem;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+button,input,.btn{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);min-height:44px;padding:8px 12px}
+button,.btn{cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+input{width:100%}label{display:block;font-size:.85rem;color:var(--mute);margin:10px 0 4px}
+.pri{background:var(--court);border-color:var(--court);color:var(--onc);font-weight:600}
+.wide{width:100%;margin-top:10px}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.row>*{flex:1}
+.step{display:flex;gap:6px}.step input{text-align:center}.step button{width:48px;flex:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.names{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+[data-act=pick-round]{white-space:nowrap}
+.hint{font-size:.85rem;color:var(--mute);margin:8px 0 0}.err{color:var(--bad)}
+nav{display:flex;gap:6px;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}nav button{flex:1;padding:6px}nav button[aria-current=true]{background:var(--court);color:var(--onc);border-color:var(--court)}
+.court{background:var(--court);color:var(--onc);border-radius:12px;padding:10px;margin-top:8px}
+.court small{opacity:.85}.match{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center}
+.team{font-weight:600;overflow-wrap:anywhere}.team:last-child{text-align:right}
+.score{display:flex;gap:4px}.score button{min-width:46px;font-size:1.3rem;font-weight:700;background:#fff;color:#10233a;border:2px solid var(--ball);padding:4px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:8px 4px;border-bottom:1px solid var(--line);text-align:right}th{font-size:.75rem;color:var(--mute)}
+th:nth-child(2),td:nth-child(2){text-align:left;overflow-wrap:anywhere}tr.first td{font-weight:700}tr.first td:first-child{background:var(--ball);color:#10233a;border-radius:6px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(92vw,420px);padding:14px}dialog::backdrop{background:#0009}
+.nums{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.nums button{padding:4px}
+textarea{width:100%;min-height:180px;font:13px/1.4 ui-monospace,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px}
+</style>
+</head>
+<body>
+<header><h1><i></i>Padel Americano</h1></header>
+<main id="app"></main>
+<dialog id="dlg"></dialog>
+<script>
+const KEY="padel-americano-v1",$=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const fresh=()=>({name:"",n:8,courts:2,rounds:7,points:24,players:[]});
+let S={list:[],cur:null,view:"setup",draft:fresh(),round:0,rank:null};
+let storeOk=true,downloads=null;
+function load(d){if(d&&Array.isArray(d.list))S=Object.assign(S,d)}
+try{load(JSON.parse(localStorage.getItem(KEY)))}catch(e){storeOk=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){storeOk=false}}
+const T=()=>S.list.find(t=>t.id===S.cur);
+
+/* ---------- Auslosung ---------- */
+const minRounds=(n,c)=>Math.ceil(n*(n-1)/(4*c));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+/* Jede Runde ist eine Reihenfolge aller Spieler: je 4 = ein Platz (0+1 gegen 2+3), Rest pausiert */
+function draw(n,c,R){
+  const P=[],O=[],G=Array(n).fill(0),slots=4*c;
+  for(let i=0;i<n;i++){P.push(Array(n).fill(0));O.push(Array(n).fill(0))}
+  let cost=0;
+  const bump=(M,a,b,d,w)=>{const v=M[a][b];cost+=w*((v+d)**2-v*v);M[a][b]=M[b][a]=v+d};
+  function court(r,k,d){const [a,b,x,y]=r.slice(4*k,4*k+4);bump(P,a,b,d,100);bump(P,x,y,d,100);bump(O,a,x,d,3);bump(O,a,y,d,3);bump(O,b,x,d,3);bump(O,b,y,d,3)}
+  const games=(p,d)=>{cost+=2000*((G[p]+d)**2-G[p]**2);G[p]+=d};
+  /* Kreismethode: bei 4k und 4k+1 Spielern mit vollen Plätzen kommt jede Partnerschaft genau einmal vor */
+  const exact=c===Math.floor(n/4)&&n%4<2,m=n%2?n+1:n,ids=shuffle([...Array(n).keys()]),rounds=[];
+  for(let r=0;r<R;r++){
+    let order;
+    if(exact){
+      const q=r%(m-1),pairs=[];let bye=null;
+      if(n%2)bye=q;else pairs.push([m-1,q]);
+      for(let i=1;i<m/2;i++)pairs.push([(q+i)%(m-1),(q-i+m-1)%(m-1)]);
+      order=shuffle(pairs).flat().concat(bye===null?[]:[bye]).map(i=>ids[i]);
+    }else order=shuffle([...Array(n).keys()]);
+    rounds.push(order);
+    for(let k=0;k<c;k++)court(order,k,1);
+    order.slice(0,slots).forEach(p=>games(p,1));
+  }
+  let best=cost,bestR=rounds.map(r=>r.slice());
+  const it=250000,T0=300;
+  for(let s=0;s<it;s++){
+    const r=rounds[Math.random()*R|0];
+    let i=Math.random()*slots|0,j=Math.random()*n|0,len=1;
+    if(Math.random()<.3&&c>1){i&=~1;j=(Math.random()*slots|0)&~1;len=2} /* ganze Teams tauschen */
+    const a=i/4|0,b=j<slots?j/4|0:-1;
+    if(i===j||(len===1&&a===b&&(i^j)===1))continue;
+    const before=cost;
+    const apply=()=>{court(r,a,-1);if(b>=0&&b!==a)court(r,b,-1);
+      if(b<0){games(r[i],-1);games(r[j],1)}
+      for(let l=0;l<len;l++)[r[i+l],r[j+l]]=[r[j+l],r[i+l]];
+      court(r,a,1);if(b>=0&&b!==a)court(r,b,1)};
+    apply();
+    const temp=T0*Math.pow(.002,s/it);
+    if(cost>before&&Math.random()>Math.exp((before-cost)/temp))apply();
+    else if(cost<best){best=cost;bestR=rounds.map(x=>x.slice())}
+  }
+  return bestR.map(o=>({courts:Array.from({length:c},(_,k)=>({a:[o[4*k],o[4*k+1]],b:[o[4*k+2],o[4*k+3]],s:null})),bye:o.slice(slots)}));
+}
+function coverage(t){const s=new Set();t.schedule.forEach(r=>r.courts.forEach(m=>[m.a,m.b].forEach(p=>s.add([...p].sort((x,y)=>x-y).join("-")))));return[s.size,t.players.length*(t.players.length-1)/2]}
+
+/* ---------- Tabelle ---------- */
+function stats(t){
+  const st=t.players.map(name=>({name,g:0,w:0,u:0,l:0,pts:0,against:0}));
+  t.schedule.forEach(r=>r.courts.forEach(m=>{if(m.s===null)return;const A=m.s,B=t.points-m.s;
+    [[m.a,A,B],[m.b,B,A]].forEach(([team,x,y])=>team.forEach(i=>{const p=st[i];p.g++;p.pts+=x;p.against+=y;x>y?p.w++:x<y?p.l++:p.u++}))}));
+  const avg=rankMode(t)==="avg",val=p=>avg?(p.g?p.pts/p.g:0):p.pts,diff=p=>avg?(p.g?(p.pts-p.against)/p.g:0):p.pts-p.against;
+  st.sort((a,b)=>val(b)-val(a)||diff(b)-diff(a)||b.w-a.w||a.name.localeCompare(b.name));
+  st.forEach((p,i)=>{const q=st[i-1];p.val=avg?val(p).toFixed(1):p.pts;p.d=p.pts-p.against;p.rank=q&&val(q)===val(p)&&diff(q)===diff(p)&&q.w===p.w?q.rank:i+1});
+  return st;
+}
+function unequal(t){const g=t.players.map(()=>0);t.schedule.forEach(r=>r.courts.forEach(m=>[...m.a,...m.b].forEach(i=>g[i]++)));return new Set(g).size>1}
+const rankMode=t=>t.rank||(unequal(t)?"avg":"sum");
+const done=t=>{let d=0,a=0;t.schedule.forEach(r=>r.courts.forEach(m=>{a++;if(m.s!==null)d++}));return[d,a]};
+
+/* ---------- Ansichten ---------- */
+function render(){
+  const t=T();if(!t&&S.view!=="history")S.view="setup";
+  const tabs=[["setup","Neu"],["rounds","Runden"],["table","Tabelle"],["history","Gespeichert"]];
+  let h="<nav>"+tabs.map(([v,l])=>`<button data-act="view" data-v="${v}" aria-current="${S.view===v}" ${!t&&(v==="rounds"||v==="table")?"disabled style=opacity:.4":""}>${l}</button>`).join("")+"</nav>";
+  if(!storeOk)h+=`<p class="hint err">Dieser Browser speichert nichts dauerhaft. Teile das Ergebnis, bevor du die Seite schließt.</p>`;
+  h+=({setup:vSetup,rounds:vRounds,table:vTable,history:vHistory})[S.view](t);
+  $("#app").innerHTML=h;
+}
+function stepper(k,label){return`<div><label for="f-${k}">${label}</label><div class="step"><button data-act="step" data-k="${k}" data-d="-1" aria-label="${label} verringern">−</button><input id="f-${k}" data-k="${k}" inputmode="numeric" value="${S.draft[k]}"><button data-act="step" data-k="${k}" data-d="1" aria-label="${label} erhöhen">+</button></div></div>`}
+function vSetup(){
+  const d=S.draft,min=minRounds(d.n,d.courts);
+  return`<div class="card"><h2>Neue Spielrunde</h2>
+  <label for="f-name">Name der Spielrunde</label><input id="f-name" data-k="name" maxlength="40" placeholder="z. B. Montags-Americano" value="${esc(d.name)}">
+  <div class="grid">${stepper("n","Spieler")}${stepper("courts","Plätze")}${stepper("rounds","Runden")}${stepper("points","Punkte pro Runde")}</div>
+  <p class="hint">Damit jeder mit jedem spielt, braucht ihr <b>${min} Runden</b>. ${d.rounds<min?'<span class="err">Mit '+d.rounds+' Runden klappt das nicht ganz.</span>':""}</p>
+  ${d.rounds!==min?`<button data-act="min" class="wide">Auf ${min} Runden setzen</button>`:""}</div>
+  <div class="card"><h2>Spieler</h2><div class="names">${Array.from({length:d.n},(_,i)=>`<input id="p-${i}" data-p="${i}" maxlength="20" placeholder="Spieler ${i+1}" aria-label="Name Spieler ${i+1}" value="${esc(d.players[i]||"")}">`).join("")}</div>
+  <p class="hint err" id="msg"></p><button class="pri wide" data-act="draw">Runden auslosen</button></div>`;
+}
+function vRounds(t){
+  const i=Math.min(S.round,t.schedule.length-1),r=t.schedule[i],[c,all]=coverage(t),[d,a]=done(t),nm=p=>p.map(x=>esc(t.players[x])).join("<br>");
+  return`<div class="card"><h2>${esc(t.name)}</h2><p class="hint">${d} von ${a} Spielen eingetragen · ${c} von ${all} Paarungen · ${t.points} Punkte</p>
+  <div class="row"><button data-act="round" data-d="-1" ${i?"":"disabled"}>‹ Zurück</button><button data-act="pick-round">Runde ${i+1} / ${t.schedule.length}</button><button data-act="round" data-d="1" ${i<t.schedule.length-1?"":"disabled"}>Weiter ›</button></div>
+  ${r.courts.map((m,k)=>`<div class="court"><small>Platz ${k+1}</small><div class="match"><div class="team">${nm(m.a)}</div><div class="score">${[0,1].map(side=>`<button data-act="score" data-k="${k}" data-side="${side}" aria-label="Ergebnis Platz ${k+1}, Team ${side+1}">${m.s===null?"–":side?t.points-m.s:m.s}</button>`).join("")}</div><div class="team">${nm(m.b)}</div></div></div>`).join("")}
+  ${r.bye.length?`<p class="hint">Pause: ${r.bye.map(x=>esc(t.players[x])).join(", ")}</p>`:""}
+  <p class="hint">Tippe auf ein Ergebnis, um es einzutragen oder zu ändern.</p></div>
+  <div class="row"><button data-act="names">Namen ändern</button><button data-act="redraw">Neu auslosen</button></div>`;
+}
+function vTable(t){
+  const st=stats(t),avg=rankMode(t)==="avg",[d,a]=done(t);
+  return`<div class="card"><h2>${esc(t.name)} – ${d===a?"Endstand":"Zwischenstand"}</h2>
+  <table><tr><th>#</th><th>Spieler</th><th>Sp</th><th>S-U-N</th><th>+/−</th><th>${avg?"Ø Pkt":"Punkte"}</th></tr>
+  ${st.map(p=>`<tr class="${p.rank===1&&d?"first":""}"><td>${p.rank}</td><td>${esc(p.name)}</td><td>${p.g}</td><td>${p.w}-${p.u}-${p.l}</td><td>${p.d>0?"+":""}${p.d}</td><td><b>${p.val}</b></td></tr>`).join("")}</table>
+  <div class="row"><button data-act="mode" data-m="sum" class="${avg?"":"pri"}">Punktesumme</button><button data-act="mode" data-m="avg" class="${avg?"pri":""}">Ø pro Spiel</button></div>
+  ${unequal(t)?'<p class="hint">Nicht alle haben gleich viele Spiele. Der Schnitt pro Spiel ist dann fairer.</p>':""}</div>
+  <div class="card"><h2>Speichern und teilen</h2><p class="hint">Jede Änderung wird automatisch in diesem Browser gespeichert.</p>
+  <button class="pri wide" data-act="share">Als Text teilen</button>${downloads?'<button class="wide" data-act="image">Als Bild speichern</button>':""}<p class="hint" id="msg"></p></div>`;
+}
+function vHistory(){
+  if(!S.list.length)return`<div class="card">Noch keine Spielrunde gespeichert. Lege unter „Neu“ die erste an.</div>`;
+  return S.list.map(t=>{const[d,a]=done(t),w=stats(t)[0];return`<div class="card"><h2>${esc(t.name)}</h2><p class="hint">${esc(t.date)} · ${t.players.length} Spieler · ${d}/${a} Spiele${d===a?" · Sieger: "+esc(w.name):""}</p><div class="row"><button class="pri" data-act="open" data-id="${t.id}">Öffnen</button><button data-act="del" data-id="${t.id}">Löschen</button></div></div>`}).join("");
+}
+
+/* ---------- Teilen ---------- */
+function shareText(t){
+  const[d,a]=done(t),avg=rankMode(t)==="avg";
+  let s=`🎾 ${t.name} (${t.date})\nPadel Americano · ${d===a?"Endstand":"Zwischenstand"}\n\n`;
+  s+=stats(t).map(p=>`${p.rank}. ${p.name} – ${p.val} ${avg?"Ø":"Pkt"} (${p.w}-${p.u}-${p.l})`).join("\n")+"\n";
+  t.schedule.forEach((r,i)=>{const ms=r.courts.filter(m=>m.s!==null);if(ms.length)s+=`\nRunde ${i+1}\n`+ms.map(m=>`${m.a.map(x=>t.players[x]).join(" & ")}  ${m.s}:${t.points-m.s}  ${m.b.map(x=>t.players[x]).join(" & ")}`).join("\n")+"\n"});
+  return s;
+}
+function image(t){
+  const st=stats(t),c=document.createElement("canvas"),W=1080,H=280+st.length*70;c.width=W;c.height=H;
+  const x=c.getContext("2d"),txt=(s,px,py,al="left",f="34px",col="#10233a",max)=>{x.font=f+" system-ui,sans-serif";x.textAlign=al;x.fillStyle=col;x.fillText(s,px,py,max)};
+  x.fillStyle="#fff";x.fillRect(0,0,W,H);x.fillStyle="#1257a8";x.fillRect(0,0,W,180);
+  txt(t.name,50,85,"left","bold 54px","#fff",980);const[d,a]=done(t);
+  txt(`Padel Americano · ${t.date} · ${d===a?"Endstand":"Zwischenstand"}`,50,140,"left","32px","#d7f23a",980);
+  [["Spieler",150,"left"],["Sp",640,"right"],["S-U-N",800,"right"],["+/−",910,"right"],[rankMode(t)==="avg"?"Ø":"Pkt",1030,"right"]].forEach(([s,p,al])=>txt(s,p,230,al,"28px","#5b6b7f"));
+  st.forEach((p,i)=>{const y=295+i*70;if(p.rank===1){x.fillStyle="#d7f23a";x.fillRect(30,y-46,1020,66)}
+    txt(p.rank+".",60,y);txt(p.name,150,y,"left","34px","#10233a",400);txt(p.g,640,y,"right");txt(`${p.w}-${p.u}-${p.l}`,800,y,"right");txt((p.d>0?"+":"")+p.d,910,y,"right");txt(p.val,1030,y,"right","bold 36px")});
+  return new Promise(res=>c.toBlob(res,"image/png"));
+}
+
+/* ---------- Dialoge ---------- */
+const dlg=$("#dlg");
+function open(html){dlg.innerHTML=html;dlg.showModal()}
+let pending=null;
+function ask(text,label,fn){pending=fn;open(`<p>${text}</p><div class="row"><button data-act="close">Abbrechen</button><button class="pri" data-act="yes">${label}</button></div>`)}
+function create(){
+  const d=S.draft,names=Array.from({length:d.n},(_,i)=>(d.players[i]||"").trim()||"Spieler "+(i+1));
+  if(new Set(names.map(x=>x.toLowerCase())).size<names.length){$("#msg").textContent="Zwei Spieler haben denselben Namen. Bitte unterscheide sie.";return}
+  const b=$("[data-act=draw]");b.disabled=true;b.textContent="Lose aus …";
+  setTimeout(()=>{
+    const t={id:Date.now().toString(36),name:d.name.trim()||"Americano",date:new Date().toLocaleDateString("de-DE"),players:names,points:d.points,courts:d.courts,rank:null,schedule:draw(d.n,d.courts,d.rounds)};
+    S.list.unshift(t);S.cur=t.id;S.round=0;S.view="rounds";save();render();scrollTo(0,0);
+  },30);
+}
+const LIM={n:[4,24],courts:[1,6],rounds:[1,60],points:[4,64]};
+function setNum(k,v){
+  const d=S.draft,[lo,hi]=LIM[k],auto=d.rounds===minRounds(d.n,d.courts);
+  d[k]=Math.max(lo,Math.min(hi,Math.round(v)||lo));
+  if(k==="n")d.courts=Math.min(6,Math.floor(d.n/4));
+  d.courts=Math.min(d.courts,Math.floor(d.n/4));
+  if((k==="n"||k==="courts")&&auto)d.rounds=Math.min(60,minRounds(d.n,d.courts));
+  save();render();
+}
+document.addEventListener("input",e=>{const el=e.target;if(el.dataset.p!==undefined){S.draft.players[el.dataset.p]=el.value;save()}else if(el.dataset.k==="name"){S.draft.name=el.value;save()}});
+document.addEventListener("change",e=>{const k=e.target.dataset.k;if(k&&k!=="name")setNum(k,+e.target.value)});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;const t=T(),a=b.dataset.act,v=b.dataset;
+  if(a==="view"){S.view=v.v;save();render()}
+  else if(a==="step")setNum(v.k,S.draft[v.k]+ +v.d*(v.k==="points"?(S.draft.points%2?1:2):1));
+  else if(a==="min")setNum("rounds",minRounds(S.draft.n,S.draft.courts));
+  else if(a==="draw")create();
+  else if(a==="round"){S.round=Math.max(0,Math.min(t.schedule.length-1,S.round+ +v.d));save();render()}
+  else if(a==="pick-round")open(`<h2>Runde wählen</h2><div class="nums">${t.schedule.map((r,i)=>`<button data-act="goto" data-i="${i}" class="${r.courts.every(m=>m.s!==null)?"pri":""}">${i+1}</button>`).join("")}</div><button class="wide" data-act="close">Schließen</button>`);
+  else if(a==="goto"){S.round=+v.i;dlg.close();save();render()}
+  else if(a==="score"){const m=t.schedule[S.round].courts[v.k],side=+v.side;
+    open(`<h2>Punkte für ${esc((side?m.b:m.a).map(x=>t.players[x]).join(" & "))}</h2><div class="nums">${Array.from({length:t.points+1},(_,p)=>`<button data-act="set" data-k="${v.k}" data-s="${side?t.points-p:p}">${p}</button>`).join("")}</div><p class="hint">Das andere Team bekommt den Rest bis ${t.points}.</p><div class="row"><button data-act="set" data-k="${v.k}" data-s="">Löschen</button><button data-act="close">Abbrechen</button></div>`)}
+  else if(a==="set"){t.schedule[S.round].courts[v.k].s=v.s===""?null:+v.s;dlg.close();save();render()}
+  else if(a==="close")dlg.close();
+  else if(a==="yes"){dlg.close();pending()}
+  else if(a==="redraw")ask(done(t)[0]?"Neu auslosen? Alle eingetragenen Ergebnisse dieser Spielrunde gehen verloren.":"Die Runden neu auslosen?","Neu auslosen",()=>{t.schedule=draw(t.players.length,t.courts,t.schedule.length);S.round=0;save();render()});
+  else if(a==="names")open(`<h2>Namen ändern</h2><div class="names">${t.players.map((p,i)=>`<input class="rn" maxlength="20" aria-label="Spieler ${i+1}" value="${esc(p)}">`).join("")}</div><p class="hint err" id="rmsg"></p><div class="row"><button data-act="close">Abbrechen</button><button class="pri" data-act="rename">Speichern</button></div>`);
+  else if(a==="rename"){const n=[...dlg.querySelectorAll(".rn")].map((x,i)=>x.value.trim()||t.players[i]);if(new Set(n.map(x=>x.toLowerCase())).size<n.length){$("#rmsg").textContent="Jeder Name darf nur einmal vorkommen.";return}t.players=n;dlg.close();save();render()}
+  else if(a==="mode"){t.rank=v.m;save();render()}
+  else if(a==="open"){S.cur=v.id;S.round=0;S.view="table";save();render()}
+  else if(a==="del")ask("Diese Spielrunde endgültig löschen?","Löschen",()=>{S.list=S.list.filter(x=>x.id!==v.id);if(S.cur===v.id)S.cur=null;save();render()});
+  else if(a==="share"){const s=shareText(t);
+    open(`<h2>Ergebnis teilen</h2><textarea readonly id="stext">${esc(s)}</textarea><div class="row"><button class="pri" data-act="copy">Kopieren</button><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(s)}">WhatsApp</a></div><p class="hint" id="cmsg"></p><button class="wide" data-act="close">Schließen</button>`)}
+  else if(a==="copy"){const el=$("#stext");try{await navigator.clipboard.writeText(el.value);$("#cmsg").textContent="Kopiert."}catch(x){el.select();$("#cmsg").textContent="Text ist markiert – bitte selbst kopieren."}}
+  else if(a==="image"){try{await downloads.save({filename:(t.name.replace(/[^\p{L}\p{N} _-]/gu,"").trim()||"Americano")+".png",data:await image(t)});$("#msg").textContent="Bild gespeichert."}catch(x){$("#msg").textContent="Das Bild wurde nicht gespeichert."}}
+});
+render();
+if(!window.claude){downloads={save:async({filename,data})=>{const a=document.createElement("a");a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}};render()}
+window.claude?.use?.("downloads").then(d=>{downloads=d;if(d)render()}).catch(()=>{});
+</script>
+</body>
+</html>
